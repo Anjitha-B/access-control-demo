@@ -1,6 +1,6 @@
 # access-control-demo
 
-A tiny API with one serious bug: any signed-in user can read and delete another user's trips by changing an ID in the request. The database has row-level security (RLS) rules that should prevent this, but the backend connects with the master key, which skips them. This repo has the bug, the two-lock fix, and tests that fail when you take the locks away. It accompanies the post "My database had security rules. They did nothing." (link coming soon).
+A tiny API with one serious bug: any signed-in user can read, delete, list and create trips as another user by changing an ID in the request. The database has row-level security (RLS) rules that should prevent this, but the backend connects with the master key, which skips them. This repo has the bug, the two-lock fix, and tests that fail when you take the locks away. It accompanies the post "My database had security rules. They did nothing." (link coming soon).
 
 - **Lock 1, the backend:** work out who the user is from a verified token, not from an ID they send, and filter by that.
 - **Lock 2, the database:** connect as the user, not with the master key, so the RLS rules run.
@@ -33,7 +33,7 @@ pip install -r requirements.txt
 make test
 ```
 
-All 6 tests should pass. Deprecation warnings from the libraries are harmless. When you're finished, run `supabase stop`.
+All 8 tests should pass. Deprecation warnings from the libraries are harmless. When you're finished, run `supabase stop`.
 
 ## See the bug
 
@@ -41,7 +41,7 @@ All 6 tests should pass. Deprecation warnings from the libraries are harmless. W
 git checkout vulnerable && make test
 ```
 
-Two tests fail: Bob reads Alice's trip, then deletes it. He signs in as himself and simply claims to be Alice. Run `git checkout main` to go back.
+Four tests fail: Bob reads, deletes and lists Alice's trips, and creates one in her name. He signs in as himself and simply claims to be Alice. Run `git checkout main` to go back.
 
 ## See the fix
 
@@ -53,18 +53,18 @@ git diff vulnerable main -- app/
 
 To find out, switch each lock off and see which tests fail.
 
-| Run | Command | Bob reads via API | Bob deletes via API | Bob reads DB directly |
-|---|---|---|---|---|
-| `vulnerable` branch | `make test` | **FAIL** (exposed) | **FAIL** (deleted) | pass |
-| `main`, both locks | `make test` | pass | pass | pass |
-| `main`, Lock 1 off | `make test-no-lock1` | pass (Lock 2 held) | pass (Lock 2 held) | pass |
-| `main`, RLS off | `make test-no-rls` | pass (Lock 1 held) | pass (Lock 1 held) | **FAIL** |
-| `main`, both off | `make test-no-locks` | **FAIL** | **FAIL** | **FAIL** |
+| Run | Command | Bob reads via API | Bob deletes via API | Bob lists via API | Bob creates as Alice via API | Bob reads DB directly |
+|---|---|---|---|---|---|---|
+| `vulnerable` branch | `make test` | **FAIL** (exposed) | **FAIL** (deleted) | **FAIL** (exposed) | **FAIL** (created) | pass |
+| `main`, both locks | `make test` | pass | pass | pass | pass | pass |
+| `main`, Lock 1 off | `make test-no-lock1` | pass (Lock 2 held) | pass (Lock 2 held) | pass (Lock 2 held) | pass | pass |
+| `main`, RLS off | `make test-no-rls` | pass (Lock 1 held) | pass (Lock 1 held) | pass (Lock 1 held) | pass | **FAIL** |
+| `main`, both off | `make test-no-locks` | **FAIL** | **FAIL** | **FAIL** | pass | **FAIL** |
 
 - **Row 1 is the bug.** The RLS rules exist, and they even stop Bob when he goes straight to the database. The API still leaks, because the master key skips them.
 - **Row 3 is the proof.** With the ownership filter removed from the backend, the database still holds.
 
-"Lock 1 off" removes only the ownership filter. The token is still verified, because Lock 2 needs to know who the user is.
+"Lock 1 off" removes only the ownership filter. The token is still verified, because Lock 2 needs to know who the user is. That is also why creating a trip as Alice passes in every `main` run: a new trip has no filter to remove, and its owner always comes from Bob's verified token.
 
 <details>
 <summary>Real test output (error details and warnings trimmed)</summary>
@@ -72,42 +72,45 @@ To find out, switch each lock off and see which tests fail.
 `vulnerable` branch, `make test`
 
 ```
-.FF...                                                                   [100%]
+.FFFF...                                                                 [100%]
 FAILED tests/test_access.py::test_bob_cannot_read_alices_trip - assert 200 ==...
 FAILED tests/test_access.py::test_bob_cannot_delete_alices_trip - assert 200 ...
-2 failed, 4 passed, 21 warnings in 1.12s
+FAILED tests/test_access.py::test_bob_cannot_list_alices_trips - assert [{'id...
+FAILED tests/test_access.py::test_bob_cannot_create_a_trip_as_alice - Asserti...
+4 failed, 4 passed, 27 warnings in 1.36s
 ```
 
 `main`, `make test`
 
 ```
-......                                                                   [100%]
-6 passed, 23 warnings in 1.17s
+........                                                                 [100%]
+8 passed, 29 warnings in 1.23s
 ```
 
 `main`, `make test-no-lock1`
 
 ```
-......                                                                   [100%]
-6 passed, 23 warnings in 1.08s
+........                                                                 [100%]
+8 passed, 29 warnings in 1.20s
 ```
 
 `main`, `make test-no-rls`
 
 ```
-...F..                                                                   [100%]
+.....F..                                                                 [100%]
 FAILED tests/test_access.py::test_bob_cannot_read_alices_trip_directly_from_database
-1 failed, 5 passed, 23 warnings in 1.18s
+1 failed, 7 passed, 29 warnings in 1.32s
 ```
 
 `main`, `make test-no-locks`
 
 ```
-.FFF..                                                                   [100%]
+.FFF.F..                                                                 [100%]
 FAILED tests/test_access.py::test_bob_cannot_read_alices_trip - assert 200 ==...
 FAILED tests/test_access.py::test_bob_cannot_delete_alices_trip - assert 200 ...
+FAILED tests/test_access.py::test_bob_cannot_list_alices_trips - assert [{'id...
 FAILED tests/test_access.py::test_bob_cannot_read_alices_trip_directly_from_database
-3 failed, 3 passed, 21 warnings in 1.13s
+4 failed, 4 passed, 27 warnings in 1.26s
 ```
 
 </details>

@@ -5,6 +5,8 @@ from supabase import create_client
 URL = os.environ["SUPABASE_URL"]
 
 
-def service_client():
-    # Master key. Bypasses RLS.
-    return create_client(URL, os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+def user_client(token: str):
+    # Normal (anon) key + the user's token, so RLS applies.
+    client = create_client(URL, os.environ["SUPABASE_ANON_KEY"])
+    client.postgrest.auth(token)
+    return client

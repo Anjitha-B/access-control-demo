@@ -35,9 +35,8 @@ def test_bob_cannot_read_alices_trip_directly_from_database(bob, alice_trip):
 
 
 def test_missing_token_is_rejected(client, alice_trip):
-    # 422 is only for the vulnerable branch, which has no auth at all.
     r = client.get(f"/trips/{alice_trip['id']}")
-    assert r.status_code in (401, 422)
+    assert r.status_code == 401
 
 
 def test_forged_token_is_rejected(client, alice, alice_trip):
@@ -46,4 +45,4 @@ def test_forged_token_is_rejected(client, alice, alice_trip):
     token = forge_token(sub=alice["id"], kid=kid)
     r = client.get(f"/trips/{alice_trip['id']}",
                    headers={"Authorization": f"Bearer {token}"})
-    assert r.status_code in (401, 422)
+    assert r.status_code == 401

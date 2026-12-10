@@ -26,6 +26,22 @@ def test_bob_cannot_delete_alices_trip(client, alice, bob, alice_trip):
     assert still_there.status_code == 200
 
 
+def test_bob_cannot_list_alices_trips(client, alice, bob, alice_trip):
+    r = client.get("/trips",
+                   headers={"Authorization": f"Bearer {bob['token']}"},
+                   params={"user_id": alice["id"]})
+    assert r.status_code == 200
+    assert [t for t in r.json() if t["user_id"] == alice["id"]] == []
+
+
+def test_bob_cannot_create_a_trip_as_alice(client, alice, bob):
+    r = client.post("/trips", json={"title": "Bob's trip"},
+                    headers={"Authorization": f"Bearer {bob['token']}"},
+                    params={"user_id": alice["id"]})
+    assert r.status_code == 201
+    assert r.json()["user_id"] == bob["id"]
+
+
 def test_bob_cannot_read_alices_trip_directly_from_database(bob, alice_trip):
     # Skips the backend entirely, like a browser holding the public key could.
     # Only Lock 2 (RLS) protects this path.

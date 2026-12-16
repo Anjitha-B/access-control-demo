@@ -1,6 +1,6 @@
 # access-control-demo
 
-A tiny API with one serious bug: any signed-in user can read, delete, list and create trips as another user by changing an ID in the request. The database has row-level security (RLS) rules that should prevent this, but the backend connects with the master key, which skips them. This repo has the bug, the two-lock fix, and tests that fail when you take the locks away. It accompanies the post "My database had security rules. They did nothing." (link coming soon).
+A tiny API with one serious bug: any signed-in user can read, delete, list and create trips as another user by changing an ID in the request. The database has row-level security (RLS) rules that should prevent this, but the backend connects with the master key, which skips them. This repo has the bug, the two-lock fix, and tests that fail when you take the locks away. It accompanies the post ["My database had security rules. They never ran once."](https://figuredoutanjitha.substack.com/p/my-database-had-security-rules-they)
 
 - **Lock 1, the backend:** work out who the user is from a verified token, not from an ID they send, and filter by that.
 - **Lock 2, the database:** connect as the user, not with the master key, so the RLS rules run.

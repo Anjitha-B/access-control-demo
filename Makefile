@@ -10,4 +10,7 @@ test-no-rls:
 test-no-locks:
 	DISABLE_LOCK_1=true RLS=off pytest -q
 
-.PHONY: test test-no-lock1 test-no-rls test-no-locks
+test-view-definer:
+	VIEW=definer pytest -q
+
+.PHONY: test test-no-lock1 test-no-rls test-no-locks test-view-definer

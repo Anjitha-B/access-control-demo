@@ -79,6 +79,13 @@ def client():
     return TestClient(app)
 
 
+def set_view_security_invoker(on):
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(f"create or replace view public.trip_titles "
+                     f"with (security_invoker = {str(on).lower()}) as "
+                     f"select id, user_id, title from public.trips")
+
+
 def set_rls(state):
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         conn.execute(f"alter table public.trips {state} row level security")
@@ -94,3 +101,15 @@ def rls_toggle():
         yield
     finally:
         set_rls("enable")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def view_toggle():
+    if os.getenv("VIEW") != "definer":
+        yield
+        return
+    set_view_security_invoker(False)
+    try:
+        yield
+    finally:
+        set_view_security_invoker(True)

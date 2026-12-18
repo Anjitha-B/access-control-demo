@@ -33,7 +33,7 @@ pip install -r requirements.txt
 make test
 ```
 
-All 8 tests should pass. Deprecation warnings from the libraries are harmless. When you're finished, run `supabase stop`.
+All 10 tests should pass. Deprecation warnings from the libraries are harmless. When you're finished, run `supabase stop`.
 
 ## See the bug
 
@@ -114,6 +114,33 @@ FAILED tests/test_access.py::test_bob_cannot_read_alices_trip_directly_from_data
 ```
 
 </details>
+
+## Views can skip RLS
+
+A Postgres view runs with its owner's rights by default, and the owner of the table is not held back by its RLS rules. So a plain view over `trips` would let Bob read every trip, even with both locks on. The view `trip_titles` in `supabase/migrations/0002_trip_titles.sql` is created `with (security_invoker = true)`, so it runs with the caller's rights and the RLS rules apply.
+
+`make test-view-definer` recreates the view without `security_invoker` for one run, then puts the secure version back.
+
+If you ran `supabase start` before this view was added, run `supabase migration up` once to create it.
+
+Normal run, `make test`:
+
+```
+..........                                                               [100%]
+10 passed, 37 warnings in 1.58s
+```
+
+Without `security_invoker`, `make test-view-definer`:
+
+```
+.........F                                                               [100%]
+FAILED tests/test_views.py::test_bob_cannot_see_alices_trips_through_the_view
+1 failed, 9 passed, 37 warnings in 1.68s
+```
+
+Bob's view test also fails in `make test-no-rls` and `make test-no-locks`, because with RLS off nothing protects the view either.
+
+Thanks to a Reddit commenter for pointing this out.
 
 ## This is a teaching demo
 
